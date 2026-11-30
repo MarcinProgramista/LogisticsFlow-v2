@@ -7,7 +7,8 @@ from app.services.user_service import (
     register_user, 
     authenticate_user, 
     create_refresh_token,
-    get_valid_refresh_token
+    get_valid_refresh_token,
+    rotate_refresh_token
     )
 from app.core.security import verify_password, hash_refresh_token
 from app.models.refresh_token import RefreshToken
@@ -206,3 +207,25 @@ def test_get_valid_refresh_token_inactive_user(db_session):
     
     assert result is None
 
+def test_rotate_refresh_token_success(db_session):
+    user = register_user(
+        db=db_session,
+        email="test@example.com",
+        password="SecurePass123"
+    )
+    
+    raw_token = create_refresh_token(db_session, user.id)
+    result = rotate_refresh_token(db_session, raw_token)
+    assert result is not None
+    user_result, new_raw_token = result
+
+    assert user_result.id == user.id
+    assert new_raw_token != raw_token
+    db_result = db_session.execute(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(raw_token))
+    )
+
+    saved_token = db_result.scalar_one_or_none()
+
+    assert saved_token is not None
+    assert saved_token.revoked_at is not None

@@ -96,3 +96,16 @@ def get_valid_refresh_token(db: Session, raw_token: str):
         return None
     
     return user, refresh_token
+
+def rotate_refresh_token(db:Session, raw_token: str):
+    result = get_valid_refresh_token(db, raw_token)
+    if result is None:
+        return None
+    
+    user, refresh_token = result 
+
+    refresh_token.revoked_at = datetime.now(timezone.utc)
+
+    new_raw_token = create_refresh_token(db, user.id)
+
+    return user, new_raw_token

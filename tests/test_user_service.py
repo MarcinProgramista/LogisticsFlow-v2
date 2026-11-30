@@ -229,3 +229,71 @@ def test_rotate_refresh_token_success(db_session):
 
     assert saved_token is not None
     assert saved_token.revoked_at is not None
+    db_result = db_session.execute(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(new_raw_token))
+    )
+    saved_token = db_result.scalar_one_or_none()
+    
+    assert saved_token is not None
+    assert saved_token.revoked_at is None
+
+
+def test_rotate_refresh_token_not_found(db_session):
+    result = rotate_refresh_token(db_session, "invalid-token")
+
+    assert result is None
+
+def test_rotate_refresh_token_expired(db_session):
+    user = register_user(
+        db=db_session,
+        email="test@example.com",
+        password="SecurePass123"
+    )
+
+    raw_token = create_refresh_token(db_session, user.id)
+
+    db_result = db_session.execute(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(raw_token))
+    )
+    saved_token = db_result.scalar_one()
+    saved_token.expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+
+    result = rotate_refresh_token(db_session, raw_token)
+    
+    assert result is None
+
+def test_rotate_refresh_token_revoked(db_session):
+    user = register_user(
+        db=db_session,
+        email="test@example.com",
+        password="SecurePass123"
+    )
+
+    raw_token = create_refresh_token(db_session, user.id)
+
+    db_result = db_session.execute(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(raw_token))
+    )
+
+    saved_token = db_result.scalar_one()
+    saved_token.revoked_at = datetime.now(timezone.utc)
+
+    result = rotate_refresh_token(db_session, raw_token)
+
+    assert result is None
+
+def test_rotate_refresh_token_inactive_user(db_session):
+    user = register_user(
+        db=db_session,
+        email="test@example.com",
+        password="SecurePass123"
+    )
+
+    user.is_active = False
+    db_session.flush()
+
+    raw_token = create_refresh_token(db_session, user.id)
+
+    result = rotate_refresh_token(db_session, raw_token)
+
+    assert result is None
